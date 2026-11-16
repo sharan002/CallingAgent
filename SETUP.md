@@ -1,0 +1,87 @@
+# AI Calling Agent – How it works & Setup
+
+## How it works
+
+```
+Caller phone <-> Exotel (ExoPhone number) <-> Flow with "Voicebot" applet
+                                                   |  secure WebSocket (wss://.../media)
+                                                   v
+                                   This server (Node.js, server.js)
+   caller audio (8kHz PCM) -> VAD -> Sarvam STT -> LLM (Sarvam/OpenAI) -> Cartesia TTS -> audio back to caller
+```
+
+* **Inbound**: someone dials your ExoPhone -> Exotel runs your Flow -> Voicebot applet opens a WebSocket to this server -> the AI greets and talks.
+* **Outbound**: you call `POST /call {"to":"+91..."}` (or `npm run call -- +91...`) -> Exotel dials that person -> when they answer it runs the **same Flow** -> same WebSocket -> the AI talks.
+* So **one Flow serves both directions**.
+* Barge-in: if the caller speaks while the AI is talking, the AI stops (`clear` event) and listens.
+
+## Step 1 – Install and run locally
+
+```
+cd D:\Etherservices\CallingAgent
+npm install
+npm start          # listens on PORT (7000), websocket path /media
+```
+
+## Step 2 – Expose it publicly with wss://
+
+Exotel needs a public **wss://** URL. For testing use ngrok (or cloudflared):
+
+```
+ngrok http 7000
+```
+Copy the https host, e.g. `abcd.ngrok-free.app` -> your Voicebot URL is
+`wss://abcd.ngrok-free.app/media?sample-rate=8000`
+ https://nonveracious-conveniently-jacques.ngrok-free.dev
+`wss://nonveracious-conveniently-jacques.ngrok-free.dev/media?sample-rate=8000
+
+(For production deploy on a VPS/Render/Railway with a domain + TLS and use that host.)
+
+## Step 3 – Exotel dashboard setup
+
+1. **Get an ExoPhone** (virtual number) – Exotel dashboard -> *ExoPhones*. Trial accounts usually have one; you may need to buy/enable one. Voicebot streaming may need to be enabled on your account: if you don't see the **Voicebot** applet, email `hello@exotel.com` / your account manager and ask to enable "Voicebot / Stream applet".
+2. **Create the flow**: *App Bazaar* (or *Flow Builder*) -> *Create App/Flow*:
+   * Drag a **Voicebot** applet (sometimes labelled *Stream* / *Voicebot (Bi-directional)*).
+   * URL: `wss://<your-host>/media?sample-rate=8000`
+   * Save. Note the **App ID** in the URL of the flow (`.../apps/<APP_ID>`) – that's `EXOTEL_APP_ID`.
+3. **Inbound**: *ExoPhones* -> edit your number -> set the *Call Flow/App* to the flow you just made. Now calling that number reaches the AI.
+4. **API credentials**: *Settings -> API Settings*: copy **Account SID**, **API Key**, **API Token**, and note your **subdomain** (`api.exotel.com` for Singapore, `api.in.exotel.com` for Mumbai).
+5. Fill the Exotel section in `.env`:
+   ```
+   EXOTEL_ACCOUNT_SID=...
+   EXOTEL_API_KEY=...
+   EXOTEL_API_TOKEN=...
+   EXOTEL_SUBDOMAIN=api.exotel.com
+   EXOTEL_CALLER_ID=<your ExoPhone, e.g. 08012345678>
+   EXOTEL_APP_ID=<flow id>
+   ```
+6. **Trial-account rule**: on trial accounts you can only call/receive from numbers you've added as verified in *Settings -> Verified numbers*. Add your own mobile.
+7. India outbound calling additionally requires **DLT/TRAI compliance** and (for some use cases) KYC completion on a full account – done for you by Exotel once your account is activated.
+
+## Step 4 – Test
+
+* **Inbound**: with `npm start` + ngrok running, call your ExoPhone from your verified mobile.
+* **Outbound**: `npm run call -- +919876543210` (or `curl -X POST localhost:7000/call -H "Content-Type: application/json" -d "{\"to\":\"+919876543210\"}"`). Your phone rings; answer, and the AI speaks.
+
+Watch the server console: you'll see `[user] ...` (STT), `[agent] ...` (LLM) with latency per step.
+
+## Tuning (.env)
+
+| Variable | Purpose |
+|---|---|
+| `LLM_PROVIDER` | `sarvam` (default) or `openai` |
+| `TTS_PROVIDER` | `cartesia` (falls back to Sarvam TTS on error) or `sarvam` |
+| `AGENT_GREETING` | First sentence the AI says |
+| `AGENT_SYSTEM_PROMPT` | Personality / business instructions |
+| `VAD_THRESHOLD` | Raise (e.g. 900) if background noise triggers it; lower (400) if it doesn't hear soft speakers |
+| `VAD_END_SILENCE_MS` | Pause length before the AI answers (default 800) |
+| `CARTESIA_VOICE_ID` | Skip name lookup by setting the voice UUID directly |
+
+## Troubleshooting
+
+* **No audio / call drops immediately**: the wss URL must be reachable and valid TLS; hit it with ngrok's inspector to see whether Exotel connects.
+* **Choppy/garbled voice**: make sure the URL has `?sample-rate=8000` (this server assumes 8kHz).
+* **Bot answers to noise or never answers**: adjust `VAD_THRESHOLD`.
+* **Exotel 4xx on /call**: check SID/key/token, subdomain cluster, and that the `to` number is verified (trial).
+* **Cartesia voice not found**: set `CARTESIA_VOICE_ID`.
+* Slow replies: STT+LLM+TTS are sequential REST calls (~1.5–3s total). Next upgrades: streaming LLM and Cartesia websocket TTS.
