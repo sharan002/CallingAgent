@@ -33,7 +33,7 @@ ngrok http 7000
 Copy the https host, e.g. `abcd.ngrok-free.app` -> your Voicebot URL is
 `wss://abcd.ngrok-free.app/media?sample-rate=8000`
  https://nonveracious-conveniently-jacques.ngrok-free.dev
-`wss://nonveracious-conveniently-jacques.ngrok-free.dev/media?sample-rate=8000
+`wss://nonveracious-conveniently-jacques.ngrok-free.dev/media?sample-rate=8000`
 
 (For production deploy on a VPS/Render/Railway with a domain + TLS and use that host.)
 
@@ -57,6 +57,17 @@ Copy the https host, e.g. `abcd.ngrok-free.app` -> your Voicebot URL is
    ```
 6. **Trial-account rule**: on trial accounts you can only call/receive from numbers you've added as verified in *Settings -> Verified numbers*. Add your own mobile.
 7. India outbound calling additionally requires **DLT/TRAI compliance** and (for some use cases) KYC completion on a full account – done for you by Exotel once your account is activated.
+
+## Inbound calls – checklist (what to set in Exotel)
+
+Outbound works because the API call passes your flow's App ID directly. Inbound only works if the **ExoPhone itself is linked to that flow**:
+
+1. Exotel dashboard -> *ExoPhones* (my.exotel.com/<account>/numbers).
+2. In the **Installed App** column of the number people will dial, click the edit icon and pick the **same Voicebot flow** you use for outbound (the one whose App ID is `EXOTEL_APP_ID`). In your account `095-138-86363` shows app `minmini`; make sure `minmini` is the flow containing the Voicebot applet with your `wss://.../media?sample-rate=8000` URL, otherwise choose the right flow. The landline `044-476-14357` shows "Install an App" = nothing attached, so calling it does nothing; attach the flow there too if you want to use it.
+3. Dial the **ExoPhone you attached the flow to** (not the 044 "Get started" demo number).
+4. Trial account: only numbers verified in *Settings -> Verified numbers* can call in. Call from your verified mobile.
+5. Keep `npm start` and ngrok running; the ngrok URL changes on restart (free plan), so update the wss URL in the flow each time.
+6. Open `http://127.0.0.1:4040` (ngrok inspector) while calling: you should see `GET /media` (101 upgrade). Server console should print `[ws] Exotel connected` then `[call] start ... from=<caller> to=<ExoPhone>`. If nothing appears, Exotel never reached the flow -> step 2/3/4 is the problem.
 
 ## Step 4 – Test
 

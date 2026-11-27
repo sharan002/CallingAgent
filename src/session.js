@@ -23,18 +23,30 @@ class Session {
     this.bargeMs = 0;
     this.busy = false;
     this.closed = false;
+    this.started = false;
   }
 
   onMessage(msg) {
+    // Inbound flows can omit stream_sid on some events; pick it up wherever it appears.
+    if (!this.streamSid) this.streamSid = msg.stream_sid || msg.streamSid || msg.start?.stream_sid || null;
     switch (msg.event) {
-      case 'connected': break;
+      case 'connected': console.log('[call] connected event'); break;
       case 'start':
-        this.streamSid = msg.stream_sid || msg.start?.stream_sid;
+        if (this.started) break; // ignore duplicate start events
+        this.started = true;
+        this.streamSid = msg.stream_sid || msg.start?.stream_sid || this.streamSid;
         this.callSid = msg.start?.call_sid;
-        console.log(`[call] start ${this.callSid} from=${msg.start?.from} to=${msg.start?.to}`);
+        console.log(`[call] start ${this.callSid} from=${msg.start?.from} to=${msg.start?.to} stream=${this.streamSid}`);
         this.speak(cfg.greeting, this.gen).catch(e => console.error('[greeting error]', e.message));
         break;
-      case 'media': this.onAudio(Buffer.from(msg.media.payload, 'base64')); break;
+      case 'media':
+        if (!this.started) { // 'start' never arrived (seen on some inbound setups): begin anyway
+          this.started = true;
+          console.warn('[call] media before start; greeting anyway');
+          this.speak(cfg.greeting, this.gen).catch(e => console.error('[greeting error]', e.message));
+        }
+        this.onAudio(Buffer.from(msg.media.payload, 'base64'));
+        break;
       case 'dtmf': console.log('[call] dtmf', msg.dtmf?.digit); break;
       case 'stop': console.log('[call] stop', this.callSid); this.close(); break;
     }
