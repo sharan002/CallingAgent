@@ -15,6 +15,32 @@ Caller phone <-> Exotel (ExoPhone number) <-> Flow with "Voicebot" applet
 * So **one Flow serves both directions**.
 * Barge-in: if the caller speaks while the AI is talking, the AI stops (`clear` event) and listens.
 
+## Plivo setup (current provider; `TELEPHONY_PROVIDER=plivo`)
+
+```
+Caller phone <-> Plivo number <-> Plivo Application (Answer URL = https://<host>/answer)
+                                      |  returns XML: <Stream bidirectional="true">wss://<host>/media</Stream>
+                                      v
+                           this server: WebSocket /media  (same STT -> LLM -> TTS pipeline)
+```
+
+* **Inbound**: caller dials your Plivo number -> Plivo requests `POST /answer` -> we reply with `<Stream>` XML -> Plivo opens `wss://<host>/media` -> AI talks.
+* **Outbound**: `POST /call {"to":"+91..."}` -> server calls Plivo's Call API with `answer_url=<PUBLIC_URL>/answer` -> Plivo dials the person -> on answer it hits `/answer` -> same stream.
+* Audio is requested as `audio/x-l16;rate=8000` (raw 16-bit PCM, 8kHz) so the audio pipeline needs no conversion.
+
+Setup steps:
+1. Run `npm start` and `ngrok http 7000`; put the https URL in `.env` as `PUBLIC_URL` (no trailing slash).
+2. Plivo console -> *Voice -> Applications -> XML* -> **Add New Application**. Answer URL = `<PUBLIC_URL>/answer`, method **POST**. Save.
+3. *Phone Numbers -> Buy Numbers* (India numbers need KYC) -> then *Active Numbers* -> your number -> assign the Application from step 2. (Inbound ready.)
+4. `.env`: `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` (console home page), `PLIVO_CALLER_ID` (your number, digits with country code, e.g. `91XXXXXXXXXX`), `PUBLIC_URL`.
+5. Trial accounts can usually only call numbers verified in the console (*Phone Numbers -> Sandbox Numbers*); India outbound also requires DLT/TRAI registration and a Plivo-approved caller ID.
+6. Test: `npm run call -- +91XXXXXXXXXX` or call your number. Logs: `[http] POST /answer` -> `[ws] plivo connected` -> `[call] start ...`.
+7. ngrok free URLs change on restart: update `PUBLIC_URL` in `.env` **and** the Application's Answer URL.
+
+To go back to Exotel set `TELEPHONY_PROVIDER=exotel` (the Exotel sections below still apply).
+
+---
+
 ## Step 1 – Install and run locally
 
 ```

@@ -10,8 +10,9 @@ const OUT_CHUNK = 3200; // 200ms; multiple of 320 as Exotel requires
 
 // One Session per phone call (one websocket).
 class Session {
-  constructor(ws) {
+  constructor(ws, provider = cfg.telephony) {
     this.ws = ws;
+    this.plivo = provider === 'plivo';
     this.streamSid = null;
     this.callSid = null;
     this.history = [];
@@ -28,15 +29,21 @@ class Session {
 
   onMessage(msg) {
     // Inbound flows can omit stream_sid on some events; pick it up wherever it appears.
-    if (!this.streamSid) this.streamSid = msg.stream_sid || msg.streamSid || msg.start?.stream_sid || null;
+    if (!this.streamSid) this.streamSid = msg.stream_sid || msg.streamSid || msg.streamId || msg.start?.stream_sid || msg.start?.streamId || null;
     switch (msg.event) {
       case 'connected': console.log('[call] connected event'); break;
       case 'start':
         if (this.started) break; // ignore duplicate start events
         this.started = true;
-        this.streamSid = msg.stream_sid || msg.start?.stream_sid || this.streamSid;
-        this.callSid = msg.start?.call_sid;
-        console.log(`[call] start ${this.callSid} from=${msg.start?.from} to=${msg.start?.to} stream=${this.streamSid}`);
+        if (this.plivo) { // Plivo: {event:'start', start:{callId, streamId, ...}}
+          this.streamSid = msg.start?.streamId || msg.streamId || this.streamSid;
+          this.callSid = msg.start?.callId;
+          console.log(`[call] start ${this.callSid} stream=${this.streamSid} format=${JSON.stringify(msg.start?.mediaFormat)}`);
+        } else {
+          this.streamSid = msg.stream_sid || msg.start?.stream_sid || this.streamSid;
+          this.callSid = msg.start?.call_sid;
+          console.log(`[call] start ${this.callSid} from=${msg.start?.from} to=${msg.start?.to} stream=${this.streamSid}`);
+        }
         this.speak(cfg.greeting, this.gen).catch(e => console.error('[greeting error]', e.message));
         break;
       case 'media':
@@ -48,6 +55,7 @@ class Session {
         this.onAudio(Buffer.from(msg.media.payload, 'base64'));
         break;
       case 'dtmf': console.log('[call] dtmf', msg.dtmf?.digit); break;
+      case 'clearedAudio': case 'playedStream': break; // Plivo acks for clearAudio / checkpoint
       case 'stop': console.log('[call] stop', this.callSid); this.close(); break;
     }
   }
@@ -92,7 +100,9 @@ class Session {
     this.gen++;
     this.busy = false;
     this.playUntil = 0;
-    this.send({ event: 'clear', stream_sid: this.streamSid });
+    this.send(this.plivo
+      ? { event: 'clearAudio', streamId: this.streamSid }
+      : { event: 'clear', stream_sid: this.streamSid });
   }
 
   async respond(pcm) {
@@ -134,7 +144,10 @@ class Session {
     for (let i = 0; i < pcm.length; i += OUT_CHUNK) {
       let chunk = pcm.subarray(i, i + OUT_CHUNK);
       if (chunk.length % FRAME) chunk = Buffer.concat([chunk, Buffer.alloc(FRAME - (chunk.length % FRAME))]);
-      this.send({ event: 'media', stream_sid: this.streamSid, media: { payload: chunk.toString('base64') } });
+      const payload = chunk.toString('base64');
+      this.send(this.plivo
+        ? { event: 'playAudio', media: { contentType: 'audio/x-l16', sampleRate: cfg.sampleRate, payload } }
+        : { event: 'media', stream_sid: this.streamSid, media: { payload } });
     }
     const dur = (pcm.length / 2 / cfg.sampleRate) * 1000;
     this.playUntil = Math.max(this.playUntil, Date.now()) + dur;

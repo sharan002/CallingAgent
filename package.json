@@ -1,7 +1,7 @@
 {
   "name": "calling-agent",
   "version": "1.0.0",
-  "description": "AI voice calling agent on Exotel (Sarvam STT + LLM, Cartesia/Sarvam TTS)",
+  "description": "AI voice calling agent on Exotel or Plivo (Sarvam STT + LLM, Cartesia/Sarvam TTS)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -2,7 +2,8 @@ require('dotenv').config();
 const e = process.env;
 module.exports = {
   port: +e.PORT || 7000,
-  sampleRate: 8000, // Exotel voicebot stream is 8kHz 16-bit mono PCM
+  sampleRate: 8000, // Exotel voicebot / Plivo L16 stream is 8kHz 16-bit mono PCM
+  telephony: (e.TELEPHONY_PROVIDER || 'plivo').toLowerCase(), // plivo | exotel
   llmProvider: (e.LLM_PROVIDER || 'sarvam').toLowerCase(), // sarvam | openai
   sarvam: {
     key: e.SARVAM_API_KEY,
@@ -34,6 +35,12 @@ module.exports = {
     threshold: +e.VAD_THRESHOLD || 600, // RMS level counted as speech; raise if line is noisy
     endSilenceMs: +e.VAD_END_SILENCE_MS || 800,
     minSpeechMs: +e.VAD_MIN_SPEECH_MS || 300,
+  },
+  plivo: {
+    authId: e.PLIVO_AUTH_ID,
+    authToken: e.PLIVO_AUTH_TOKEN,
+    callerId: e.PLIVO_CALLER_ID, // your Plivo number in E.164 without '+', e.g. 9118XXXXXXXX
+    publicUrl: e.PUBLIC_URL,     // public https URL of this server (ngrok / domain), no trailing slash
   },
   exotel: {
     sid: e.EXOTEL_ACCOUNT_SID,
