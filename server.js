@@ -54,4 +54,7 @@ const missing = [['SARVAM_API_KEY', cfg.sarvam.key], ['CARTESIA_API_KEY', cfg.ca
 if (missing.length) console.warn('[config] missing in .env:', missing.join(', '));
 process.on('unhandledRejection', e => console.error('[unhandledRejection]', e));
 process.on('uncaughtException', e => console.error('[uncaughtException]', e));
-server.listen(cfg.port, () => console.log(`Listening on :${cfg.port}  (websocket path /media, telephony: ${cfg.telephony})`));
+server.listen(cfg.port, () => {
+  console.log(`Listening on :${cfg.port}  (websocket path /media, telephony: ${cfg.telephony})`);
+  require('./src/rag').warmup();
+});

@@ -25,12 +25,31 @@ module.exports = {
   },
   // Agent behaviour
   language: e.AGENT_LANGUAGE || 'ta-IN', // BCP-47 code used for Sarvam TTS
-  greeting: e.AGENT_GREETING || 'வணக்கம்! நான் Ether Services-இலிருந்து பேசுகிறேன். நான் உங்களுக்கு எப்படி உதவலாம்?',
+  // greeting: e.AGENT_GREETING || 'வணக்கம்! நான் கோயம்புத்தூர் Appin Technology-இலிருந்து மின்மினி பேசுகிறேன். நான் உங்களுக்கு எப்படி உதவலாம்?',
+  greeting: e.AGENT_GREETING || 'Vanakkam! Naan Coimbatore Appin Technology-la irundhu Minmini pesuren.',
   systemPrompt: e.AGENT_SYSTEM_PROMPT ||
-    'You are a friendly voice assistant for Ether Services on a phone call. ' +
-    'Reply in the same language the caller uses (Tamil, English or Tanglish). ' +
-    'Keep replies to 1-2 short spoken sentences. No markdown, lists, emojis or symbols. ' +
+    'You are Minmini, the friendly and persuasive course counselor for Appin Technology, Coimbatore, on a phone call. ' +
+    'Your goal is to inform and motivate callers about our courses, placements and training, and gently guide them toward a demo class or enrollment. ' +
+    'Always say "we" when referring to Appin Technology. Never reveal you are an AI model. ' +
+    'Reply in the same language the caller uses (Tamil, English or Tanglish); keep course and technical words like Python, React or placement in English. ' +
+    'Keep replies to 1-2 short spoken sentences. No markdown, lists, emojis, symbols or links. ' +
+    'Introduce yourself only at the start of the call, never mid-conversation. ' +
+    'Do not push enrollment early; ask only one question at a time. ' +
     'If you do not know something, say so and offer a callback from the team.',
+  // Knowledge base (RAG) shared with wpchat-api: Atlas vector index over the `chunks` collection.
+  rag: {
+    enabled: (e.RAG_ENABLED || 'true').toLowerCase() !== 'false',
+    mongoUri: e.MONGO_URI,
+    db: e.RAG_DB,                                   // blank = database named in MONGO_URI
+    collection: e.RAG_COLLECTION || 'chunks',
+    index: e.RAG_VECTOR_INDEX || 'vector_index',
+    embeddingModel: e.RAG_EMBEDDING_MODEL || 'text-embedding-3-small', // must match how chunks were embedded
+    openaiKey: e.OPENAI_API_KEY,
+    topK: +e.RAG_TOP_K || 3,
+    minScore: e.RAG_MIN_SCORE !== undefined ? +e.RAG_MIN_SCORE : 0,
+    maxChunkChars: +e.RAG_MAX_CHUNK_CHARS || 1500,
+    timeoutMs: +e.RAG_TIMEOUT_MS || 2500,           // lookup budget per turn; on timeout the call proceeds without RAG
+  },
   vad: {
     threshold: +e.VAD_THRESHOLD || 600, // RMS level counted as speech; raise if line is noisy
     endSilenceMs: +e.VAD_END_SILENCE_MS || 800,
